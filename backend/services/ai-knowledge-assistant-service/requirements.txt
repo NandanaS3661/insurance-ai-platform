@@ -1,0 +1,19 @@
+# Runtime dependencies (the shared package is installed separately). Versions match the other services where shared.
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+SQLAlchemy[asyncio]==2.1.9
+asyncpg==0.32.0
+psycopg[binary]==3.3.9
+alembic==1.20.1
+httpx==0.29.0
+PyJWT[crypto]==2.15.1
+cryptography==50.0.2
+# RAG-specific
+python-multipart==0.0.34   # multipart document uploads
+pgvector==0.5.1            # SQLAlchemy type for the pgvector column
+pypdf==7.2.0               # PDF text extraction (pure Python)
+python-docx==1.2.0         # Word (.docx) text extraction
+fastembed==0.9.1           # local embedding model (ONNX, no PyTorch)
+anthropic==2.16.0          # Claude API (only imported by app/harness/llm.py)

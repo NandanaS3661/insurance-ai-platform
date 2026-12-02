@@ -1,0 +1,54 @@
+# RAG add-on: AI Knowledge Assistant Service + its own PostgreSQL with pgvector.
+# Docker Compose loads this file automatically together with docker-compose.yml, so `docker compose up -d`
+# starts everything. Nothing in docker-compose.yml is changed; existing services and databases are untouched.
+#
+# Needs in .env:   KNOWLEDGE_DB_PASSWORD=<random>      (required)
+#                  ANTHROPIC_API_KEY=<your key>         (optional — without it the assistant shows passages only)
+
+services:
+  knowledge-db:
+    image: pgvector/pgvector:pg16 # PostgreSQL 16 with the pgvector extension, separate from the main database
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: knowledge_db
+      POSTGRES_USER: knowledge
+      POSTGRES_PASSWORD: ${KNOWLEDGE_DB_PASSWORD:?Set KNOWLEDGE_DB_PASSWORD in .env (see RAG_SETUP.md)}
+    volumes: [knowledge_db_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowledge -d knowledge_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  ai-knowledge-assistant-service:
+    build: { context: ./backend, dockerfile: services/ai-knowledge-assistant-service/Dockerfile }
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      DATA_MODE: ${DATA_MODE:-SYNTHETIC}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      JWT_ISSUER: ${JWT_ISSUER:-identity-service}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-insurance-platform}
+      JWKS_URL: http://identity-user-service:8000/.well-known/jwks.json
+      DATABASE_URL: postgresql+asyncpg://knowledge:${KNOWLEDGE_DB_PASSWORD}@knowledge-db:5432/knowledge_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://knowledge:${KNOWLEDGE_DB_PASSWORD}@knowledge-db:5432/knowledge_db
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RAG_LLM_MODEL: ${RAG_LLM_MODEL:-claude-sonnet-5-5}
+      RAG_LLM_FALLBACK_MODEL: ${RAG_LLM_FALLBACK_MODEL:-claude-haiku-5-5}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+    volumes:
+      - knowledge_files:/srv/files # uploaded originals (private; never served directly)
+      - knowledge_models:/srv/models # the embedding model, downloaded once on first start
+    ports: ["127.0.0.1:8007:8000"]
+    depends_on:
+      knowledge-db:
+        condition: service_healthy
+      identity-user-service:
+        condition: service_healthy
+    networks: [backend]
+
+volumes:
+  knowledge_db_data:
+  knowledge_files:
+  knowledge_models:

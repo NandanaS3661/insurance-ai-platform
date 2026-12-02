@@ -1,0 +1,17 @@
+# Local development environment: shared package (editable), every service's runtime deps, and test/quality tools.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   (or: make install)
+-e backend/shared
+-r backend/services/identity-user-service/requirements.txt
+-r backend/services/insurance-product-service/requirements.txt
+-r backend/services/agent-service/requirements.txt
+-r backend/services/application-service/requirements.txt
+-r backend/services/policy-claims-service/requirements.txt
+-r backend/services/ai-assistance-service/requirements.txt
+
+pytest==9.2.0
+pytest-asyncio==1.5.0
+respx==0.23.1
+moto[server]==5.2.6
+ruff==0.17.6
+mypy==2.4.1
+types-boto3==1.44.15

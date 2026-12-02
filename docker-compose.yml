@@ -1,0 +1,256 @@
+# Insurance Platform — local stack (SDD §14 Phase 0).
+#   make env      # creates .env with random local secrets + JWT key (first time only)
+#   make up       # builds and starts everything; open http://localhost:8080
+# Profiles: default = platform; "quality" = SonarQube server + scanner.
+
+name: insurance-platform
+
+x-service-common: &service-common
+  restart: unless-stopped
+  environment: &common-env
+    ENVIRONMENT: ${ENVIRONMENT:-local}
+    DATA_MODE: ${DATA_MODE:-SYNTHETIC}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    JWT_ISSUER: ${JWT_ISSUER:-identity-service}
+    JWT_AUDIENCE: ${JWT_AUDIENCE:-insurance-platform}
+    JWKS_URL: http://identity-user-service:8000/.well-known/jwks.json
+    IDENTITY_INTERNAL_URL: http://identity-user-service:8000
+  depends_on: &depends-db
+    postgres:
+      condition: service_healthy
+  networks: [backend]
+
+x-depends-identity: &depends-identity
+  postgres:
+    condition: service_healthy
+  identity-user-service:
+    condition: service_healthy
+
+services:
+  # ------------------------------------------------------------------ infrastructure
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make env}
+      DB_INIT_DIR: /opt/db-init
+      IDENTITY_DB_MIGRATOR_PASSWORD: ${IDENTITY_DB_MIGRATOR_PASSWORD}
+      IDENTITY_DB_APP_PASSWORD: ${IDENTITY_DB_APP_PASSWORD}
+      PRODUCT_DB_MIGRATOR_PASSWORD: ${PRODUCT_DB_MIGRATOR_PASSWORD}
+      PRODUCT_DB_APP_PASSWORD: ${PRODUCT_DB_APP_PASSWORD}
+      AGENT_DB_MIGRATOR_PASSWORD: ${AGENT_DB_MIGRATOR_PASSWORD}
+      AGENT_DB_APP_PASSWORD: ${AGENT_DB_APP_PASSWORD}
+      APPLICATION_DB_MIGRATOR_PASSWORD: ${APPLICATION_DB_MIGRATOR_PASSWORD}
+      APPLICATION_DB_APP_PASSWORD: ${APPLICATION_DB_APP_PASSWORD}
+      POLICY_CLAIMS_DB_MIGRATOR_PASSWORD: ${POLICY_CLAIMS_DB_MIGRATOR_PASSWORD}
+      POLICY_CLAIMS_DB_APP_PASSWORD: ${POLICY_CLAIMS_DB_APP_PASSWORD}
+      AI_DB_MIGRATOR_PASSWORD: ${AI_DB_MIGRATOR_PASSWORD}
+      AI_DB_APP_PASSWORD: ${AI_DB_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/database:/opt/db-init:ro
+      - ./infrastructure/database/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432" # local tools only; set POSTGRES_HOST_PORT if 5432 is taken
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} && psql -U $${POSTGRES_USER} -tAc \"select 1 from pg_database where datname='ai_db'\" | grep -q 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+
+  # Document storage is optional until the Application/Claims document features are built (Phase 3.4).
+  # MinIO removed its official images from Docker Hub in Oct 2025; the image source is decision D-44.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    profiles: [storage]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?run make env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run make env}
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?run make env}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:9002:9000" # S3 API for natively-run services (local only)
+      - "127.0.0.1:9001:9001" # MinIO console (local only)
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    profiles: [storage]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      APPLICATION_DOCS_ACCESS_KEY: ${APPLICATION_DOCS_ACCESS_KEY}
+      APPLICATION_DOCS_SECRET_KEY: ${APPLICATION_DOCS_SECRET_KEY}
+      CLAIM_DOCS_ACCESS_KEY: ${CLAIM_DOCS_ACCESS_KEY}
+      CLAIM_DOCS_SECRET_KEY: ${CLAIM_DOCS_SECRET_KEY}
+    volumes:
+      - ./infrastructure/storage/init-minio.sh:/init-minio.sh:ro
+      - ./infrastructure/storage/policies:/policies:ro
+    entrypoint: ["/bin/sh", "/init-minio.sh"]
+    restart: "no"
+    networks: [backend]
+
+  # ------------------------------------------------------------------ services (SDD §1.1)
+  identity-user-service:
+    <<: *service-common
+    build: { context: ./backend, dockerfile: services/identity-user-service/Dockerfile }
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://identity_app:${IDENTITY_DB_APP_PASSWORD}@postgres:5432/identity_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://identity_migrator:${IDENTITY_DB_MIGRATOR_PASSWORD}@postgres:5432/identity_db
+      JWKS_URL: ""
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      JWT_KEY_ID: ${JWT_KEY_ID:-identity-key-1}
+      IP_HASH_SECRET: ${IDENTITY_IP_HASH_SECRET}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
+      AGENT_SERVICE_CLIENT_SECRET: ${AGENT_SERVICE_CLIENT_SECRET}
+      APPLICATION_SERVICE_CLIENT_SECRET: ${APPLICATION_SERVICE_CLIENT_SECRET}
+      POLICY_CLAIMS_SERVICE_CLIENT_SECRET: ${POLICY_CLAIMS_SERVICE_CLIENT_SECRET}
+    secrets: [jwt_private_key]
+    ports: ["127.0.0.1:8001:8000"]
+    depends_on: *depends-db
+
+  insurance-product-service:
+    <<: *service-common
+    build: { context: ./backend, dockerfile: services/insurance-product-service/Dockerfile }
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://product_app:${PRODUCT_DB_APP_PASSWORD}@postgres:5432/product_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://product_migrator:${PRODUCT_DB_MIGRATOR_PASSWORD}@postgres:5432/product_db
+    ports: ["127.0.0.1:8002:8000"]
+    depends_on: *depends-identity
+
+  agent-service:
+    <<: *service-common
+    build: { context: ./backend, dockerfile: services/agent-service/Dockerfile }
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://agent_app:${AGENT_DB_APP_PASSWORD}@postgres:5432/agent_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://agent_migrator:${AGENT_DB_MIGRATOR_PASSWORD}@postgres:5432/agent_db
+      SERVICE_CLIENT_ID: agent-service
+      SERVICE_CLIENT_SECRET: ${AGENT_SERVICE_CLIENT_SECRET}
+    ports: ["127.0.0.1:8003:8000"]
+    depends_on: *depends-identity
+
+  application-service:
+    <<: *service-common
+    build: { context: ./backend, dockerfile: services/application-service/Dockerfile }
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://application_app:${APPLICATION_DB_APP_PASSWORD}@postgres:5432/application_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://application_migrator:${APPLICATION_DB_MIGRATOR_PASSWORD}@postgres:5432/application_db
+      SERVICE_CLIENT_ID: application-service
+      SERVICE_CLIENT_SECRET: ${APPLICATION_SERVICE_CLIENT_SECRET}
+      PRODUCT_SERVICE_URL: http://insurance-product-service:8000
+      AGENT_SERVICE_URL: http://agent-service:8000
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}
+      S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://localhost:8080}
+      S3_ACCESS_KEY: ${APPLICATION_DOCS_ACCESS_KEY}
+      S3_SECRET_KEY: ${APPLICATION_DOCS_SECRET_KEY}
+    ports: ["127.0.0.1:8004:8000"]
+    depends_on: *depends-identity
+
+  policy-claims-service:
+    <<: *service-common
+    build: { context: ./backend, dockerfile: services/policy-claims-service/Dockerfile }
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://policy_claims_app:${POLICY_CLAIMS_DB_APP_PASSWORD}@postgres:5432/policy_claims_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://policy_claims_migrator:${POLICY_CLAIMS_DB_MIGRATOR_PASSWORD}@postgres:5432/policy_claims_db
+      SERVICE_CLIENT_ID: policy-claims-service
+      SERVICE_CLIENT_SECRET: ${POLICY_CLAIMS_SERVICE_CLIENT_SECRET}
+      APPLICATION_SERVICE_URL: http://application-service:8000
+      PRODUCT_SERVICE_URL: http://insurance-product-service:8000
+      AGENT_SERVICE_URL: http://agent-service:8000
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}
+      S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://localhost:8080}
+      S3_ACCESS_KEY: ${CLAIM_DOCS_ACCESS_KEY}
+      S3_SECRET_KEY: ${CLAIM_DOCS_SECRET_KEY}
+    ports: ["127.0.0.1:8005:8000"]
+    depends_on: *depends-identity
+
+  ai-assistance-service:
+    <<: *service-common
+    build: { context: ./backend, dockerfile: services/ai-assistance-service/Dockerfile }
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://ai_app:${AI_DB_APP_PASSWORD}@postgres:5432/ai_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://ai_migrator:${AI_DB_MIGRATOR_PASSWORD}@postgres:5432/ai_db
+      PRODUCT_SERVICE_URL: http://insurance-product-service:8000
+      APPLICATION_SERVICE_URL: http://application-service:8000
+      POLICY_CLAIMS_SERVICE_URL: http://policy-claims-service:8000
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL_STANDARD: ${AI_MODEL_STANDARD:-claude-sonnet-5-5}
+      AI_MODEL_FAST: ${AI_MODEL_FAST:-claude-haiku-5-5}
+      AI_MODEL_EXTRACTION: ${AI_MODEL_EXTRACTION:-claude-sonnet-5-5}
+      AI_REQUEST_TIMEOUT_S: ${AI_REQUEST_TIMEOUT_S:-30}
+      AI_RUN_TIMEOUT_S: ${AI_RUN_TIMEOUT_S:-60}
+      AI_MAX_RETRIES: ${AI_MAX_RETRIES:-3}
+    ports: ["127.0.0.1:8006:8000"]
+    depends_on: *depends-identity
+
+  # ------------------------------------------------------------------ edge
+  frontend:
+    build: { context: ./frontend }
+    restart: unless-stopped
+    networks: [backend]
+
+  gateway:
+    build: { context: ./backend/gateway }
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    depends_on:
+      frontend:
+        condition: service_started
+      identity-user-service:
+        condition: service_healthy
+    networks: [backend]
+
+  # ------------------------------------------------------------------ quality profile (SDD §13.3)
+  sonarqube:
+    image: sonarqube:community
+    profiles: [quality]
+    ports: ["127.0.0.1:9000:9000"]
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonardata:/opt/sonarqube/data
+    networks: [backend]
+
+  sonar-scanner:
+    image: sonarsource/sonar-scanner-cli:latest
+    profiles: [quality]
+    depends_on: [sonarqube]
+    environment:
+      SONAR_HOST_URL: http://sonarqube:9000
+      SONAR_TOKEN: ${SONAR_TOKEN:-}
+    volumes:
+      - ./:/usr/src:ro
+    working_dir: /usr/src
+    networks: [backend]
+
+secrets:
+  jwt_private_key:
+    file: ./secrets/jwt_private_key.pem
+
+volumes:
+  pgdata:
+  miniodata:
+  sonardata:
+
+networks:
+  backend:

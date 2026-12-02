@@ -1,0 +1,103 @@
+diff --git a/.env.example b/.env.example
+index 9e24e0a..b19d2ce 100644
+--- a/.env.example
++++ b/.env.example
+@@ -76,3 +76,12 @@ RETENTION_OUTBOX_DELIVERED_DAYS=90
+ # ---------- SonarQube (profile "quality") ----------
+ SONAR_HOST_URL=http://localhost:9000
+ SONAR_TOKEN=
++
++# ---- RAG add-on: AI Knowledge Assistant Service (docker-compose.override.yml) ----
++# Password for its own pgvector database (generate a random value; never commit real values).
++KNOWLEDGE_DB_PASSWORD=CHANGE_ME
++# The Claude key above (ANTHROPIC_API_KEY) is reused; leave it empty for passages-only mode.
++RAG_LLM_MODEL=claude-sonnet-5-5
++RAG_LLM_FALLBACK_MODEL=claude-haiku-5-5
++# local = BAAI/bge-small-en-v1.5 on CPU (downloaded once); hashing = offline keyword-style fallback
++EMBEDDING_PROVIDER=local
+diff --git a/backend/gateway/conf.d/gateway.conf b/backend/gateway/conf.d/gateway.conf
+index 9693d80..cfa8f6c 100644
+--- a/backend/gateway/conf.d/gateway.conf
++++ b/backend/gateway/conf.d/gateway.conf
+@@ -93,6 +93,26 @@ server {
+   }
+   location /api/v1/ai { limit_req zone=api burst=50 nodelay; proxy_pass $ai; }
+ 
++  # ---- AI Knowledge Assistant Service (RAG add-on) ----
++  # Self-contained: the upstream is set inside each location. Questions use the AI rate limit; document uploads
++  # allow 12 MB bodies (the service itself accepts files up to 10 MB). Plain prefix, so the regex below wins.
++  location = /api/v1/knowledge/ask {
++    limit_req zone=ai burst=5 nodelay;
++    set $knowledge http://ai-knowledge-assistant-service:8000;
++    proxy_pass $knowledge;
++  }
++  location ~ ^/api/v1/knowledge/documents(/[^/]+/versions)?$ {
++    client_max_body_size 12m;
++    limit_req zone=upload burst=10 nodelay;
++    set $knowledge http://ai-knowledge-assistant-service:8000;
++    proxy_pass $knowledge;
++  }
++  location /api/v1/knowledge {
++    limit_req zone=api burst=50 nodelay;
++    set $knowledge http://ai-knowledge-assistant-service:8000;
++    proxy_pass $knowledge;
++  }
++
+   # Any other /api path is unknown.
+   location ^~ /api/ {
+     default_type application/json;
+diff --git a/frontend/src/components/layout/RoleLayouts.tsx b/frontend/src/components/layout/RoleLayouts.tsx
+index 249065d..c1c5b89 100644
+--- a/frontend/src/components/layout/RoleLayouts.tsx
++++ b/frontend/src/components/layout/RoleLayouts.tsx
+@@ -1,5 +1,6 @@
+ // Role area layouts (SDD §8.3).
+ import { Outlet } from 'react-router-dom';
++import { AssistantLauncher } from '../../features/knowledge-assistant/AssistantLauncher';
+ import { AppShell } from './AppShell';
+ import { ADMIN_NAV, AGENT_NAV, CLIENT_NAV } from './navigation';
+ 
+@@ -7,6 +8,7 @@ export function ClientLayout() {
+   return (
+     <AppShell title="Client" nav={CLIENT_NAV}>
+       <Outlet />
++      <AssistantLauncher />
+     </AppShell>
+   );
+ }
+diff --git a/frontend/src/components/layout/navigation.tsx b/frontend/src/components/layout/navigation.tsx
+index 9006e58..ba092c3 100644
+--- a/frontend/src/components/layout/navigation.tsx
++++ b/frontend/src/components/layout/navigation.tsx
+@@ -1,4 +1,5 @@
+ import AssessmentIcon from '@mui/icons-material/Assessment';
++import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+ import DashboardIcon from '@mui/icons-material/Dashboard';
+ import HistoryIcon from '@mui/icons-material/History';
+ import Inventory2Icon from '@mui/icons-material/Inventory2';
+@@ -24,6 +25,7 @@ export const ADMIN_NAV: NavItem[] = [
+   { label: 'Dashboard', to: '/admin', end: true, icon: <AssessmentIcon /> },
+   { label: 'Users', to: '/admin/users', icon: <PeopleIcon /> },
+   { label: 'Products', to: '/admin/products', icon: <Inventory2Icon /> },
++  { label: 'AI knowledge', to: '/admin/knowledge', icon: <AutoAwesomeIcon /> },
+   { label: 'Audit log', to: '/admin/audit', icon: <HistoryIcon /> },
+   { label: 'Profile', to: '/admin/profile', icon: <PersonIcon /> },
+ ];
+diff --git a/frontend/src/routes/router.tsx b/frontend/src/routes/router.tsx
+index 540718b..d70a5f2 100644
+--- a/frontend/src/routes/router.tsx
++++ b/frontend/src/routes/router.tsx
+@@ -96,6 +96,13 @@ export const routes: RouteObject[] = [
+                     Component: m.ProductEditorPage,
+                   })),
+               },
++              {
++                path: 'knowledge',
++                lazy: () =>
++                  import('../features/knowledge-admin/KnowledgeBasePage').then((m) => ({
++                    Component: m.KnowledgeBasePage,
++                  })),
++              },
+               {
+                 path: 'audit',
+                 lazy: () => import('../features/audit/AuditPage').then((m) => ({ Component: m.AuditPage })),

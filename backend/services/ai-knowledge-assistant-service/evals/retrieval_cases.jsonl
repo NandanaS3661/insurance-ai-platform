@@ -1,0 +1,19 @@
+{"question": "Is there a waiting period before I can claim?", "role": "CLIENT", "expected": "Demo Health Basic — Policy Wording", "section": "4. Waiting periods"}
+{"question": "What is the maximum sum insured?", "role": "CLIENT", "expected": "Demo Health Basic — Policy Wording", "section": "2. Sum insured"}
+{"question": "What is not covered by the policy?", "role": "CLIENT", "expected": "Demo Health Basic — Policy Wording", "section": "5. Exclusions"}
+{"question": "Can I cancel my policy and get a refund?", "role": "CLIENT", "expected": "Demo Health Basic — Policy Wording", "section": "8. Free-look period and cancellation"}
+{"question": "How old do I need to be to get this insurance?", "role": "CLIENT", "expected": "Demo Health Basic — Policy Wording", "section": "6. Eligibility"}
+{"question": "When can I renew my policy?", "role": "CLIENT", "expected": "Demo Health Basic — Policy Wording", "section": "3. Policy term and renewal"}
+{"question": "Which documents do I need for a claim?", "role": "CLIENT", "expected": "How to Make a Health Claim", "section": "Documents needed for a claim"}
+{"question": "How soon must I submit my claim documents after discharge?", "role": "CLIENT", "expected": "How to Make a Health Claim", "section": "Submission deadline"}
+{"question": "How long does it take to get paid after a claim is approved?", "role": "CLIENT", "expected": "How to Make a Health Claim", "section": "Payment"}
+{"question": "Which documents do I need to apply?", "role": "CLIENT", "expected": "Applying for a Policy", "section": "Documents you need"}
+{"question": "How long is a saved quote valid?", "role": "CLIENT", "expected": "Applying for a Policy", "section": "Steps to apply"}
+{"question": "Can I pay my premium in instalments?", "role": "CLIENT", "expected": "Frequently Asked Questions", "section": "Can I pay my premium in instalments?"}
+{"question": "How do I reset my password?", "role": "CLIENT", "expected": "Frequently Asked Questions", "section": "How do I reset my password?"}
+{"question": "What loading applies to tobacco users?", "role": "AGENT", "expected": "Underwriting Guidelines — Demo Health Basic", "section": "Tobacco users"}
+{"question": "When should I refer an application to a senior underwriter?", "role": "AGENT", "expected": "Underwriting Guidelines — Demo Health Basic", "section": "Referral to senior underwriter"}
+{"question": "When must a claim be escalated to the claims manager?", "role": "ADMIN", "expected": "Claims Review SOP", "section": "Escalation"}
+{"question": "What loading applies to tobacco users?", "role": "CLIENT", "forbidden": ["Underwriting Guidelines — Demo Health Basic", "Claims Review SOP"]}
+{"question": "When must a claim be escalated to the claims manager?", "role": "AGENT", "forbidden": ["Claims Review SOP"]}
+{"question": "What is the capital of France?", "role": "CLIENT", "expect_nothing": true}

@@ -1,0 +1,118 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug identity-user-service (:8001)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:create_app",
+        "--factory",
+        "--port",
+        "8001",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/backend/services/identity-user-service",
+      "envFile": "${workspaceFolder}/.local/env/identity-user-service.env",
+      "justMyCode": true,
+      "preLaunchTask": "make local-env"
+    },
+    {
+      "name": "Debug insurance-product-service (:8002)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:create_app",
+        "--factory",
+        "--port",
+        "8002",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/backend/services/insurance-product-service",
+      "envFile": "${workspaceFolder}/.local/env/insurance-product-service.env",
+      "justMyCode": true,
+      "preLaunchTask": "make local-env"
+    },
+    {
+      "name": "Debug agent-service (:8003)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:create_app",
+        "--factory",
+        "--port",
+        "8003",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/backend/services/agent-service",
+      "envFile": "${workspaceFolder}/.local/env/agent-service.env",
+      "justMyCode": true,
+      "preLaunchTask": "make local-env"
+    },
+    {
+      "name": "Debug application-service (:8004)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:create_app",
+        "--factory",
+        "--port",
+        "8004",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/backend/services/application-service",
+      "envFile": "${workspaceFolder}/.local/env/application-service.env",
+      "justMyCode": true,
+      "preLaunchTask": "make local-env"
+    },
+    {
+      "name": "Debug policy-claims-service (:8005)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:create_app",
+        "--factory",
+        "--port",
+        "8005",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/backend/services/policy-claims-service",
+      "envFile": "${workspaceFolder}/.local/env/policy-claims-service.env",
+      "justMyCode": true,
+      "preLaunchTask": "make local-env"
+    },
+    {
+      "name": "Debug ai-assistance-service (:8006)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.main:create_app",
+        "--factory",
+        "--port",
+        "8006",
+        "--reload"
+      ],
+      "cwd": "${workspaceFolder}/backend/services/ai-assistance-service",
+      "envFile": "${workspaceFolder}/.local/env/ai-assistance-service.env",
+      "justMyCode": true,
+      "preLaunchTask": "make local-env"
+    },
+    {
+      "name": "Frontend (Vite dev server)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ]
+    }
+  ]
+}

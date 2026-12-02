@@ -1,0 +1,12 @@
+# Runtime dependencies (the shared package is installed separately).
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+SQLAlchemy[asyncio]==2.1.9
+asyncpg==0.32.0
+psycopg[binary]==3.3.9
+alembic==1.20.1
+httpx==0.29.0
+PyJWT[crypto]==2.15.1
+cryptography==50.0.2

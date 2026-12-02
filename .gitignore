@@ -1,0 +1,40 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+tests/end-to-end/test-results/
+tests/end-to-end/playwright-report/
+
+# Editors / OS
+.DS_Store
+.idea/
+*.swp
+
+# Local data
+.local/
+infrastructure/storage/data/
+.scannerwork/
